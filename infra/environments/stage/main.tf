@@ -2,8 +2,17 @@ provider "aws" {
   region = var.region
 }
 
+terraform {
+  required_version = ">= 1.5.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+  }
+}
+
 locals {
-  # Requires at least 4 AZs provided via var.availability_zones
   subnets = {
     private_1 = {
       cidr_block        = "10.0.5.0/24"
@@ -31,25 +40,18 @@ locals {
 module "network" {
   source = "../../platform/core/network"
 
-  # Core identifiers
-  vpc_name = var.vpc_name
-  region   = var.region
-  env_name = var.env_name
-
-  # Primary inputs (new pattern)
-  vpc_cidr = var.vpc_cidr
-  # availability_zones = var.availability_zones
-  subnets = local.subnets
-
-  # Legacy-required single-value inputs (to satisfy current module interface)
-  public_subnet_cidr  = local.subnets.public_1.cidr_block
-  private_subnet_cidr = local.subnets.private_1.cidr_block
-  availability_zone   = local.subnets.private_1.availability_zone
-
-  # global_tags = var.global_tags
+  # Required by your module
+  env_name            = var.environment
+  vpc_name            = var.vpc_name
+  region              = var.region
+  vpc_cidr            = var.vpc_cidr
+  public_subnet_cidr  = [local.subnets.public_1.cidr_block, local.subnets.public_2.cidr_block]
+  private_subnet_cidr = [local.subnets.private_1.cidr_block, local.subnets.private_2.cidr_block]
+  availability_zone   = [for s in local.subnets : s.availability_zone]
+  subnets             = local.subnets
 }
 
-# # ── Pass-through outputs
+# # Outputs
 # output "vpc_id" {
 #   value = module.network.vpc_id
 # }
@@ -72,56 +74,4 @@ module "network" {
 
 # output "nat_gateway_ids" {
 #   value = module.network.nat_gateway_ids
-# }
-
-
-
-# # ===== Shared (core) stacks =====
-# module "core_s3" {
-#   source = "../../platform/core/s3"
-#   region = var.region
-#   env    = var.env
-# }
-
-# module "core_cloudwatch" {
-#   source = "../../platform/core/cloudwatch"
-#   region = var.region
-#   env    = var.env
-# }
-
-# module "core_ssm" {
-#   source   = "../../platform/core/ssm"
-#   region   = var.region
-#   env      = var.env
-#   app_port = 8080
-# }
-
-# # ===== Container stacks =====
-# module "container_ecr" {
-#   source = "../../platform/container/ecr"
-#   region = var.region
-#   env    = var.env
-# }
-
-# module "container_compute" {
-#   source        = "../../platform/container/compute"
-#   region        = var.region
-#   env           = var.env
-#   ami_id        = var.ami_id
-#   instance_type = "t3.micro"
-#   app_port      = 8080
-# }
-
-# module "container_nlb" {
-#   source      = "../../platform/container/nlb"
-#   region      = var.region
-#   env         = var.env
-#   target_port = 8080
-# }
-
-# # ===== API Gateway front door =====
-# module "core_rest_api" {
-#   source = "../../platform/core/rest-api"
-#   region = var.region
-#   env    = var.env
 # }
